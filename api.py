@@ -36,7 +36,7 @@ class SpecificOddRequest(BaseModel):
 
 class TeamAnalysisRequest(BaseModel):
     team: str
-    side: str  # home | away
+    side: str
 
 
 @app.get("/")

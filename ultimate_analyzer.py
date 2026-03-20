@@ -6,14 +6,12 @@ import pandas as pd
 
 class UltimateAnalyzer:
     def __init__(self, excel_path: str = "Analiz.xlsx"):
-        # backend klasörüne göre dosya yolunu çöz
         if not os.path.isabs(excel_path):
             base_dir = os.path.dirname(os.path.abspath(__file__))
             excel_path = os.path.join(base_dir, excel_path)
 
         self.df = pd.read_excel(excel_path)
 
-        # Kolon adlarını standartlaştır
         self.df.columns = (
             self.df.columns
             .astype(str)
@@ -22,7 +20,6 @@ class UltimateAnalyzer:
             .str.upper()
         )
 
-        # Kod kolonları
         self.code_cols = [
             "MS_KOD_1",
             "MS_KOD_2",
@@ -35,8 +32,7 @@ class UltimateAnalyzer:
         if missing_code_cols:
             raise ValueError(f"Eksik kod kolonları: {missing_code_cols}")
 
-        # FULL_CODE oluştur
-        self.df["FULL_CODE"] = (
+        full_code = (
             self.df[self.code_cols]
             .fillna("")
             .astype(str)
@@ -44,9 +40,9 @@ class UltimateAnalyzer:
             .str.strip()
         )
 
-        self.df = self.df.copy()  # 🔥 performans fix
+        self.df = self.df.copy()
+        self.df["FULL_CODE"] = full_code
 
-        # Tüm RESULT kolonları
         self.result_columns = [col for col in self.df.columns if col.endswith("_RESULT")]
 
     # --------------------------------------------------
@@ -112,15 +108,20 @@ class UltimateAnalyzer:
             "DEPLASMAN",
             "MS_RESULT",
             "KG_RESULT",
+            "0_5_RESULT",
+            "1_5_RESULT",
             "2_5_RESULT",
+            "3_5_RESULT",
+            "IY_RESULT",
+            "IY_MS_RESULT",
+            "DC_RESULT",
         ]
 
         existing_columns = [col for col in wanted_columns if col in matches.columns]
         if not existing_columns:
             return []
 
-        export_df = matches[existing_columns].copy()
-        return export_df.to_dict(orient="records")
+        return matches[existing_columns].to_dict(orient="records")
 
     # --------------------------------------------------
     # AKILLI YORUM
@@ -143,22 +144,6 @@ class UltimateAnalyzer:
             else:
                 comments.append("Maç sonucu tarafında net bir üstünlük görünmüyor.")
 
-        dc = analysis.get("DC", {})
-        if dc:
-            one_x = float(dc.get("1X", 0)) + float(dc.get("1X_1&2", 0))
-            x_two = float(dc.get("X2", 0)) + float(dc.get("1&2_X2", 0))
-            one_two = float(dc.get("1&2", 0)) + float(dc.get("1X_1&2", 0))
-
-            best_dc = max(one_x, x_two, one_two)
-
-            if best_dc >= 60:
-                if best_dc == one_x:
-                    comments.append("Çifte şans tarafında 1X daha güvenli görünüyor.")
-                elif best_dc == x_two:
-                    comments.append("Çifte şans tarafında X2 daha güvenli görünüyor.")
-                else:
-                    comments.append("Beraberliksiz senaryo daha güçlü görünüyor.")
-
         over25 = analysis.get("2_5", {})
         if over25:
             ust = float(over25.get("UST", 0))
@@ -168,38 +153,6 @@ class UltimateAnalyzer:
                 comments.append("Gollü maç beklentisi öne çıkıyor.")
             elif alt >= 60:
                 comments.append("Düşük skorlu maç beklentisi öne çıkıyor.")
-            else:
-                comments.append("2.5 gol marketinde dengeli bir görünüm var.")
-
-        over15 = analysis.get("1_5", {})
-        if over15:
-            ust = float(over15.get("UST", 0))
-            alt = float(over15.get("ALT", 0))
-
-            if ust >= 70:
-                comments.append("Maçta en az 2 gol çıkma ihtimali yüksek.")
-            elif alt >= 60:
-                comments.append("1.5 gol altı senaryosu sürpriz olmaz.")
-
-        over05 = analysis.get("0_5", {})
-        if over05:
-            ust = float(over05.get("UST", 0))
-            alt = float(over05.get("ALT", 0))
-
-            if ust >= 80:
-                comments.append("Maçta gol çıkma ihtimali çok yüksek.")
-            elif alt >= 40:
-                comments.append("Gol çıkmama ihtimali tamamen dışlanmamalı.")
-
-        over35 = analysis.get("3_5", {})
-        if over35:
-            ust = float(over35.get("UST", 0))
-            alt = float(over35.get("ALT", 0))
-
-            if ust >= 60:
-                comments.append("Yüksek skorlu maç ihtimali dikkat çekiyor.")
-            elif alt >= 60:
-                comments.append("4 gol ve üzeri senaryo zayıf görünüyor.")
 
         kg = analysis.get("KG", {})
         if kg:
@@ -211,33 +164,6 @@ class UltimateAnalyzer:
             elif yok >= 60:
                 comments.append("Takımlardan birinin gol bulamama ihtimali güçlü.")
 
-        iy = analysis.get("IY", {})
-        if iy:
-            iy1 = float(iy.get("1", 0))
-            iyx = float(iy.get("X", 0))
-            iy2 = float(iy.get("2", 0))
-
-            if iy1 >= 45:
-                comments.append("İlk yarıda ev sahibi tarafı öne çıkabilir.")
-            elif iy2 >= 45:
-                comments.append("İlk yarıda deplasman tarafı öne çıkabilir.")
-            elif iyx >= 40:
-                comments.append("İlk yarının dengeli geçme ihtimali var.")
-
-        iyms = analysis.get("IY_MS", {})
-        if iyms:
-            best_key = None
-            best_val = 0.0
-
-            for key, value in iyms.items():
-                val = float(value)
-                if val > best_val:
-                    best_val = val
-                    best_key = key
-
-            if best_key is not None and best_val >= 40:
-                comments.append(f"İlk yarı / maç sonu tarafında {best_key} senaryosu öne çıkıyor.")
-
         unique_comments = []
         for comment in comments:
             if comment not in unique_comments:
@@ -245,39 +171,28 @@ class UltimateAnalyzer:
 
         if not unique_comments:
             unique_comments.append(
-                "Bu kod için belirgin bir yorum üretilemedi, market dağılımları dengeli görünüyor."
+                "Bu analiz için belirgin bir yorum üretilemedi, market dağılımları dengeli görünüyor."
             )
 
         return unique_comments
 
     # --------------------------------------------------
-    # RESULT KOLONU BULMA
+    # RESULT KOLONU BUL
     # --------------------------------------------------
     def _find_result_column(self, selection_column: str) -> Optional[str]:
-        """
-        Örnek:
-        MS_1 -> MS_RESULT
-        KG_VAR -> KG_RESULT
-        2_5_UST -> 2_5_RESULT
-        EV_SAHIBI_1_5_ALT -> EV_SAHIBI_1_5_RESULT
-        HND_02_1 -> HND_02_RESULT
-        IY_MS_1_1 -> IY_MS_RESULT
-        MAC_SKORU_2_1 -> MAC_SKORU_RESULT
-        """
         selection_column = str(selection_column).strip().upper()
         parts = selection_column.split("_")
 
         for i in range(len(parts), 0, -1):
             prefix = "_".join(parts[:i])
             candidate = f"{prefix}_RESULT"
-
             if candidate in self.df.columns:
                 return candidate
 
         return None
 
     # --------------------------------------------------
-    # MARKET / SEÇİM KOLONU LİSTELERİ
+    # ORAN ANALİZİ İÇİN LİSTELER
     # --------------------------------------------------
     def get_available_odds_markets(self) -> list[str]:
         markets = set()
@@ -316,10 +231,6 @@ class UltimateAnalyzer:
     # GENEL MARKET ORAN ANALİZİ
     # --------------------------------------------------
     def analyze_odds(self, market: str, odd: float, tolerance: float = 0.0) -> dict:
-        """
-        Örn market='MS'
-        MS_RESULT'a bağlı kolonları tarar: MS_1, MS_X, MS_2
-        """
         df = self.df.copy()
         market = str(market).strip().upper()
 
@@ -345,22 +256,24 @@ class UltimateAnalyzer:
                 "tolerance": tolerance,
                 "total_matches": 0,
                 "analysis": {},
+                "matches": [],
                 "error": f"{result_col} kolonu bulunamadı"
             }
 
         results = {}
         total_matches = 0
+        collected_matches = []
 
         for col in market_cols:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
             if tolerance == 0:
-                filtered = df[df[col].round(2) == round(odd, 2)]
+                filtered = df[df[col].round(2) == round(odd, 2)].copy()
             else:
                 filtered = df[
                     (df[col] >= odd - tolerance) &
                     (df[col] <= odd + tolerance)
-                ]
+                ].copy()
 
             total = len(filtered)
 
@@ -383,6 +296,26 @@ class UltimateAnalyzer:
                 }
             }
 
+            wanted_columns = [
+                "MATCH_ID",
+                "TARIH",
+                "LIG",
+                "EV_SAHIBI",
+                "DEPLASMAN",
+                col,
+                "MS_RESULT",
+                "KG_RESULT",
+                "0_5_RESULT",
+                "1_5_RESULT",
+                "2_5_RESULT",
+                "3_5_RESULT",
+                "IY_RESULT",
+                "IY_MS_RESULT",
+                "DC_RESULT",
+            ]
+            existing_columns = [c for c in wanted_columns if c in filtered.columns]
+            collected_matches.extend(filtered[existing_columns].to_dict(orient="records"))
+
             total_matches += total
 
         return {
@@ -390,7 +323,8 @@ class UltimateAnalyzer:
             "odd": odd,
             "tolerance": tolerance,
             "total_matches": total_matches,
-            "analysis": results
+            "analysis": results,
+            "matches": collected_matches,
         }
 
     # --------------------------------------------------
@@ -402,11 +336,6 @@ class UltimateAnalyzer:
         odd: float,
         tolerance: float = 0.0
     ) -> dict:
-        """
-        Kullanıcı direkt seçim kolonu seçer.
-        Örn:
-        MS_1 -> sonucu MS_RESULT'tan okur
-        """
         df = self.df.copy()
         selection_column = str(selection_column).strip().upper()
 
@@ -470,6 +399,15 @@ class UltimateAnalyzer:
             "DEPLASMAN",
             selection_column,
             result_column,
+            "MS_RESULT",
+            "KG_RESULT",
+            "0_5_RESULT",
+            "1_5_RESULT",
+            "2_5_RESULT",
+            "3_5_RESULT",
+            "IY_RESULT",
+            "IY_MS_RESULT",
+            "DC_RESULT",
         ]
 
         existing_columns = [col for col in wanted_columns if col in filtered.columns]
@@ -515,6 +453,7 @@ class UltimateAnalyzer:
     def analyze_team(self, team: str, side: str) -> dict:
         team = str(team).strip()
         side = str(side).strip().lower()
+        team_lower = team.lower()
 
         if side == "home":
             if "EV_SAHIBI" not in self.df.columns:
@@ -523,6 +462,7 @@ class UltimateAnalyzer:
                     "side": side,
                     "total_matches": 0,
                     "matches": [],
+                    "analysis": {},
                     "error": "EV_SAHIBI kolonu bulunamadı"
                 }
 
@@ -531,7 +471,8 @@ class UltimateAnalyzer:
                 .fillna("")
                 .astype(str)
                 .str.strip()
-                .str.lower() == team.lower()
+                .str.lower()
+                .str.contains(team_lower, na=False)
             ].copy()
 
         elif side == "away":
@@ -541,6 +482,7 @@ class UltimateAnalyzer:
                     "side": side,
                     "total_matches": 0,
                     "matches": [],
+                    "analysis": {},
                     "error": "DEPLASMAN kolonu bulunamadı"
                 }
 
@@ -549,7 +491,8 @@ class UltimateAnalyzer:
                 .fillna("")
                 .astype(str)
                 .str.strip()
-                .str.lower() == team.lower()
+                .str.lower()
+                .str.contains(team_lower, na=False)
             ].copy()
 
         else:
@@ -558,8 +501,38 @@ class UltimateAnalyzer:
                 "side": side,
                 "total_matches": 0,
                 "matches": [],
+                "analysis": {},
                 "error": "Geçersiz side değeri. home veya away olmalı."
             }
+
+        result_cols_for_team = [
+            "MS_RESULT",
+            "KG_RESULT",
+            "0_5_RESULT",
+            "1_5_RESULT",
+            "2_5_RESULT",
+            "3_5_RESULT",
+            "IY_RESULT",
+            "IY_MS_RESULT",
+            "DC_RESULT",
+        ]
+
+        team_analysis = {}
+        for col in result_cols_for_team:
+            if col in filtered.columns:
+                counts = (
+                    filtered[col]
+                    .fillna("")
+                    .astype(str)
+                    .value_counts(normalize=True) * 100
+                )
+
+                market_name = col.replace("_RESULT", "")
+                team_analysis[market_name] = {
+                    str(k): round(float(v), 2)
+                    for k, v in counts.to_dict().items()
+                    if str(k).strip() != ""
+                }
 
         wanted_columns = [
             "MATCH_ID",
@@ -569,7 +542,13 @@ class UltimateAnalyzer:
             "DEPLASMAN",
             "MS_RESULT",
             "KG_RESULT",
+            "0_5_RESULT",
+            "1_5_RESULT",
             "2_5_RESULT",
+            "3_5_RESULT",
+            "IY_RESULT",
+            "IY_MS_RESULT",
+            "DC_RESULT",
         ]
 
         existing_columns = [col for col in wanted_columns if col in filtered.columns]
@@ -578,5 +557,6 @@ class UltimateAnalyzer:
             "team": team,
             "side": side,
             "total_matches": len(filtered),
+            "analysis": team_analysis,
             "matches": filtered[existing_columns].to_dict(orient="records"),
         }
